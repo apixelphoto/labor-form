@@ -20,7 +20,7 @@
   --rule:#e0e0ee;--surface:#f5f5fb;--white:#ffffff;
   --accent:#2b5ce6;--accent-light:#eef2fd;
   --success:#0a7a4a;--success-bg:#e8f8f0;
-  --danger:#c9372c;--warn-bg:#fff8e6;--warn:#996600;
+  --danger:#c9372c;
   --r:14px;--rs:10px;
 }
 body{
@@ -79,9 +79,9 @@ input[type=date]::-webkit-calendar-picker-indicator{opacity:.5;cursor:pointer}
 .val{font-weight:600;color:var(--ink)}
 .val.deduct{color:var(--danger)}
 .val.muted{font-weight:400;color:var(--ink-light);font-size:13px}
-.amt-row.final{background:var(--success-bg);padding:14px}
-.amt-row.final .lbl{font-weight:700;color:var(--success);font-size:15px}
-.amt-row.final .val{font-size:20px;font-weight:700;color:var(--success)}
+.amt-row.final{background:#f5f5f5;padding:14px}
+.amt-row.final .lbl{font-weight:700;color:#333;font-size:15px}
+.amt-row.final .val{font-size:20px;font-weight:700;color:#333}
 
 .up-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .up-title{font-size:12px;color:var(--ink-mid);font-weight:500;margin-bottom:6px}
@@ -375,7 +375,7 @@ input[type=date]::-webkit-calendar-picker-indicator{opacity:.5;cursor:pointer}
     </div>
   </div>
   <div class="id-req-note" id="idReqNote" style="display:none">⚠ 請上傳身分證正反面</div>
-  <div style="font-size:12px;color:var(--ink-light);margin-top:10px">※ 僅用於扣繳憑單申報，不作其他用途｜圖檔大小限制 5MB／張</div>
+  <div style="font-size:12px;color:var(--ink-light);margin-top:10px">※ 僅用於扣繳憑單申報，不作其他用途｜圖檔大小限制 2MB／張</div>
 </div>
 
 <!-- 電子簽名 -->
@@ -506,11 +506,15 @@ function clearSig(){ctx.clearRect(0,0,cvs.width,cvs.height);hasSig=false}
 function addWatermark(dataUrl, callback) {
   const img = new Image();
   img.onload = function() {
+    // 強制縮圖到最大 800px 寬，減少 PDF 檔案大小
+    const MAX_W = 800;
+    let w = img.width, h = img.height;
+    if (w > MAX_W) { h = Math.round(h * MAX_W / w); w = MAX_W; }
     const canvas = document.createElement('canvas');
-    canvas.width = img.width;
-    canvas.height = img.height;
+    canvas.width = w;
+    canvas.height = h;
     const ctx = canvas.getContext('2d');
-    ctx.drawImage(img, 0, 0);
+    ctx.drawImage(img, 0, 0, w, h);
 
     // Watermark
     const fontSize = Math.max(18, Math.round(img.width * 0.045));
@@ -538,8 +542,8 @@ function addWatermark(dataUrl, callback) {
 
 function prevID(inp,prev,ok,zone) {
   const f=document.getElementById(inp).files[0]; if(!f)return;
-  if(f.size > 5*1024*1024){
-    showToast('⚠ 檔案超過 5MB，請壓縮後重新上傳');
+  if(f.size > 2*1024*1024){
+    showToast('⚠ 檔案超過 2MB，請壓縮後重新上傳');
     document.getElementById(inp).value='';
     return;
   }
@@ -619,7 +623,6 @@ function showToast(msg,ms=2200){
   setTimeout(()=>t.classList.remove('show'),ms);
 }
 
-// 工作日期留空，由填表人自行選擇
 
 // Crop signature to actual drawn content
 function cropSignature(canvas) {
@@ -731,33 +734,7 @@ async function submitForm() {
     const fname=`勞務報酬單_${name}_${(fd||'').replace(/-/g,'')}.pdf`;
     pdf.save(fname);
 
-    // Upload to Google Drive
-    const GAS_URL = 'https://script.google.com/macros/s/AKfycbzAUyrs6V1Ei_F1NIgI_3BXlY6gTHAoAqvYiMhIJE4b0GsGPaOeSed0nwevvAKTXk3Q/exec';
-    try {
-      const pdfBlob = pdf.output('datauristring');
-      const pdfB64 = pdfBlob.split(',')[1];
-      const jobVal = document.querySelector('input[name=job]:checked');
-      const jobText = jobVal ? (jobVal.value === 'other' ? document.getElementById('jobOther').value||'其他' : jobVal.value) : '—';
-
-      await fetch(GAS_URL, {
-        method: 'POST',
-        mode: 'no-cors',
-        body: JSON.stringify({
-          filename: fname,
-          pdf: pdfB64,
-          name: name,
-          fill_date: fd||'—',
-          job: jobText,
-          pay_method: payMethod,
-          income: fmt(v),
-          net: fmt(net)
-        })
-      });
-    } catch(driveErr) {
-      console.error('Drive upload error:', driveErr);
-    }
-
-    // Send email
+    // Send email FIRST (priority)
     try {
       await emailjs.send('service_qd8hzsk','template_nundp5e',{
         fill_date: fd||'—',
@@ -771,6 +748,31 @@ async function submitForm() {
     } catch(emailErr){
       console.error('Email error:',emailErr);
       showToast('✓ PDF 已下載（通知信發送失敗）',3500);
+    }
+
+    // Upload to Google Drive (secondary, failure won't affect email)
+    const GAS_URL = 'https://script.google.com/macros/s/AKfycbzAUyrs6V1Ei_F1NIgI_3BXlY6gTHAoAqvYiMhIJE4b0GsGPaOeSed0nwevvAKTXk3Q/exec';
+    try {
+      const pdfBlob = pdf.output('datauristring');
+      const pdfB64 = pdfBlob.split(',')[1];
+      const jobVal = document.querySelector('input[name=job]:checked');
+      const jobText = jobVal ? (jobVal.value === 'other' ? document.getElementById('jobOther').value||'其他' : jobVal.value) : '—';
+      fetch(GAS_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        body: JSON.stringify({
+          filename: fname,
+          pdf: pdfB64,
+          name: name,
+          fill_date: fd||'—',
+          job: jobText,
+          pay_method: payMethod,
+          income: fmt(v),
+          net: fmt(net)
+        })
+      }).catch(err => console.error('Drive upload error:', err));
+    } catch(driveErr) {
+      console.error('Drive upload error:', driveErr);
     }
   } catch(e){
     showToast('❌ 產生失敗，請重試');
