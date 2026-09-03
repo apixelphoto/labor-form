@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>比睿映象有限公司－勞務報酬單</title>
-<meta name="description" content="填寫完成後點擊「送出」即完成填報。" />
+<meta name="description" content="請使用 LINE 內建瀏覽器進行填寫，填寫完成後點擊「送出」即完成填報。" />
 <meta property="og:title" content="比睿映象有限公司－勞務報酬單" />
-<meta property="og:description" content="填寫完成後點擊「送出」即完成填報。" />
+<meta property="og:description" content="請使用 LINE 內建瀏覽器進行填寫，填寫完成後點擊「送出」即完成填報。" />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://apixelphoto.github.io/labor-form" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -127,7 +127,7 @@ input[type=date]::-webkit-calendar-picker-indicator{opacity:.5;cursor:pointer}
 #pdfTarget .pid{margin-top:20px}
 #pdfTarget .pid-t{font-size:12px;font-weight:500;color:#555;margin-bottom:6px;border-bottom:1px solid #ccc;padding-bottom:4px}
 #pdfTarget .pid-imgs{display:flex;gap:12px}
-#pdfTarget .pid-imgs img{width:48%;border:1px solid #ccc;border-radius:4px}
+#pdfTarget .pid-imgs img{width:48%;border:1px solid #ccc;border-radius:4px;height:160px;object-fit:contain;background:#f9f9f9}
 #pdfTarget .psig{margin-top:24px;display:flex;align-items:flex-end;gap:20px}
 #pdfTarget .psig-lbl{font-size:13px;white-space:nowrap}
 #pdfTarget .psig-box{border-bottom:1px solid #333;flex:1;height:130px;display:flex;align-items:flex-end}
@@ -141,7 +141,10 @@ input[type=date]::-webkit-calendar-picker-indicator{opacity:.5;cursor:pointer}
 <div class="hdr">
   <div class="hdr-brand">比睿映象有限公司</div>
   <h1>勞務報酬單</h1>
-  <div class="hdr-sub">填寫完成後點擊「送出」即完成填報</div>
+  <div class="hdr-sub">請使用<strong style="color:var(--ink)">手機版 LINE 內建瀏覽器</strong>進行填寫</div>
+  <div style="font-size:12px;color:#c9372c;margin-top:8px;line-height:1.7;padding:10px 14px;background:#fef2f2;border-radius:8px;max-width:420px;margin-left:auto;margin-right:auto">
+    ⚠ 若使用 Chrome 或 Safari 開啟，請於填寫完成後將 PDF 檔案傳給聯絡窗口，感恩的心♡
+  </div>
 </div>
 
 <!-- 填表日期 -->
@@ -717,6 +720,24 @@ async function submitForm() {
   const sigCropped = cropSignature(cvs);
   si.src=sigCropped; si.style.display='block';
 
+  // Send email FIRST before PDF generation (so slow PDF won't block email)
+  try {
+    const emailPromise = emailjs.send('service_qd8hzsk','template_nundp5e',{
+      fill_date: fd||'—',
+      name: name,
+      phone: document.getElementById('phone').value||'—',
+      pay_method: payMethod+(bankName||bankAcct?' ('+[bankName,bankAcct].filter(Boolean).join(' ')+'）':''),
+      income: fmt(v),
+      net: fmt(net),
+    });
+    const timeoutPromise = new Promise((_,reject) => setTimeout(() => reject(new Error('timeout')), 15000));
+    await Promise.race([emailPromise, timeoutPromise]);
+    showToast('通知已送出，PDF 產生中…',3000);
+  } catch(emailErr){
+    console.error('Email error:',emailErr);
+    showToast('PDF 產生中…',3000);
+  }
+
   const tgt=document.getElementById('pdfTarget');
   tgt.style.display='block';
   await new Promise(r=>setTimeout(r,400));
@@ -733,22 +754,7 @@ async function submitForm() {
     pdf.addImage(img,'JPEG',(pw-iw)/2,10,iw,ih);
     const fname=`勞務報酬單_${name}_${(fd||'').replace(/-/g,'')}.pdf`;
     pdf.save(fname);
-
-    // Send email FIRST (priority)
-    try {
-      await emailjs.send('service_qd8hzsk','template_nundp5e',{
-        fill_date: fd||'—',
-        name: name,
-        phone: document.getElementById('phone').value||'—',
-        pay_method: payMethod+(bankName||bankAcct?' ('+[bankName,bankAcct].filter(Boolean).join(' ')+'）':''),
-        income: fmt(v),
-        net: fmt(net),
-      });
-      showToast('✓ 已送出完成',3500);
-    } catch(emailErr){
-      console.error('Email error:',emailErr);
-      showToast('✓ PDF 已下載（通知信發送失敗）',3500);
-    }
+    showToast('✓ 已送出完成',3500);
 
     // Upload to Google Drive (secondary, failure won't affect email)
     const GAS_URL = 'https://script.google.com/macros/s/AKfycbzAUyrs6V1Ei_F1NIgI_3BXlY6gTHAoAqvYiMhIJE4b0GsGPaOeSed0nwevvAKTXk3Q/exec';
