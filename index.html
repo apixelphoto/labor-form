@@ -758,7 +758,7 @@ async function submitForm() {
     showToast('✓ 已送出完成',3500);
 
     // Upload to Google Drive (secondary, failure won't affect email)
-    const GAS_URL = 'https://script.google.com/macros/s/AKfycbzAUyrs6V1Ei_F1NIgI_3BXlY6gTHAoAqvYiMhIJE4b0GsGPaOeSed0nwevvAKTXk3Q/exec';
+    const GAS_URL = 'https://script.google.com/macros/s/AKfycbyNm0x1jwMjRCTi2axVznn-9iDP9Lbok4Ji4y-us0lJT3lhi2MeNTBJNUE4zYmWQBOEZA/exec';
     try {
       const pdfBlob = pdf.output('datauristring');
       const pdfB64 = pdfBlob.split(',')[1];
